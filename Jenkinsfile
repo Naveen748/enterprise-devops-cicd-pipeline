@@ -3,8 +3,8 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = 'banking-api'
-        IMAGE_TAG = 'latest'
+        IMAGE_NAME = 'enterprise-banking-api
+       IMAGE_TAG = 'v4'
     }
 
     stages {
