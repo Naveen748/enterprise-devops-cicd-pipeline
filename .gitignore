@@ -13,3 +13,15 @@ __pycache__/
 .venv/
 *.backup
 .venv-ci/
+
+# Database backups and local data
+backups/
+*.db
+*.sqlite
+*.sqlite3
+
+# Local Kubernetes tools
+minikube-linux-amd64
+
+# Temporary Kubernetes restore pod
+k8s/restore-pod.yaml
