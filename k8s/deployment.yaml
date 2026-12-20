@@ -18,27 +18,54 @@ spec:
         - name: banking-api
           image: naveenm748/enterprise-banking-api:build-9
           imagePullPolicy: IfNotPresent
+
           ports:
             - containerPort: 5000
               name: http
+
           env:
+            - name: APP_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-api-config
+                  key: APP_ENV
+
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-api-config
+                  key: LOG_LEVEL
+
             - name: DATABASE_PATH
-              value: /data/banking.db
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-api-config
+                  key: DATABASE_PATH
+
+            - name: APP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: banking-api-secret
+                  key: APP_API_KEY
+
           volumeMounts:
             - name: banking-data
               mountPath: /data
+
           readinessProbe:
             httpGet:
               path: /health
               port: 5000
             initialDelaySeconds: 5
             periodSeconds: 10
+
           livenessProbe:
             httpGet:
               path: /health
               port: 5000
             initialDelaySeconds: 15
             periodSeconds: 20
+
           resources:
             requests:
               cpu: 100m
@@ -46,6 +73,7 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+
       volumes:
         - name: banking-data
           persistentVolumeClaim:
