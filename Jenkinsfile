@@ -1,3 +1,12 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = 'banking-api'
+        IMAGE_TAG = 'latest'
+    }
+
+    stages {
 
 pipeline {
     agent any
