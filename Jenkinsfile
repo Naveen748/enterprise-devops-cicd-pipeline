@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -7,12 +8,6 @@ pipeline {
     }
 
     stages {
-
-pipeline {
-    agent any
-
-    stages {
-
         stage('Smoke test') {
             steps {
                 sh '''
@@ -44,6 +39,5 @@ pipeline {
                 '''
             }
         }
-
     }
 }
