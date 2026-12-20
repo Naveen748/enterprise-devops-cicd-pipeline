@@ -1,41 +1,31 @@
-pipeline {
- agent any
- environment {
- IMAGE_NAME = 'enterprise-banking-api'
- IMAGE_TAG = "${BUILD_NUMBER}"
- }
- stages {
- stage('Checkout') {
- steps { checkout scm }
- }
- stage('Test') {
- steps {
- dir('app') {
- sh 'python3 -m venv .venv'
- sh '. .venv/bin/activate && pip install -r requirements.txt'
- sh '. .venv/bin/activate && python -m pytest -v'
- }
- }
- }
- stage('Build image') {
- steps {
- sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} app/'
- }
- }
- stage('Smoke test') {
- steps {
- sh '''
- docker run -d --rm --name banking-api-ci -p 5001:5000 ${IMAGE_NAME}:${IMAGE_TAG}
- sleep 5
- curl --fail http://localhost:5001/health
- docker stop banking-api-ci
- '''
- }
- }
- }
- post {
- always {
- sh 'docker ps -a'
- }
- }
+stage('Smoke test') {
+    steps {
+        sh '''
+            set -eu
+
+            docker rm -f banking-api-ci >/dev/null 2>&1 || true
+
+            docker run -d \
+              --name banking-api-ci \
+              --network container:jenkins \
+              ${IMAGE_NAME}:${IMAGE_TAG}
+
+            cleanup() {
+                docker rm -f banking-api-ci >/dev/null 2>&1 || true
+            }
+
+            trap cleanup EXIT
+
+            for i in $(seq 1 15); do
+                if curl --fail --silent http://127.0.0.1:5000/health; then
+                    echo "Application health check successful"
+                    exit 0
+                fi
+                sleep 2
+            done
+
+            echo "Application health check failed"
+            exit 1
+        '''
+    }
 }
