@@ -25,3 +25,6 @@ minikube-linux-amd64
 
 # Temporary Kubernetes restore pod
 k8s/restore-pod.yaml
+
+# Local PostgreSQL test environment
+.venv-postgres/

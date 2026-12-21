@@ -1,4 +1,3 @@
-
 import os
 import sqlite3
 import uuid
@@ -6,29 +5,46 @@ import uuid
 from datetime import datetime, timezone
 from flask import Flask, jsonify, request
 
+import psycopg
+from psycopg.rows import dict_row
+
+
 app = Flask(__name__)
 
 app.config["DATABASE_PATH"] = os.getenv(
     "DATABASE_PATH", "/tmp/banking.db"
 )
 
+app.config["DATABASE_URL"] = os.getenv("DATABASE_URL")
+
 
 def get_db():
+    database_url = app.config.get("DATABASE_URL")
+
+    if database_url:
+        return psycopg.connect(
+            database_url,
+            row_factory=dict_row,
+            connect_timeout=5
+        )
+
     db_path = app.config["DATABASE_PATH"]
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
 
     conn = sqlite3.connect(db_path, timeout=30)
     conn.row_factory = sqlite3.Row
+
     return conn
 
 
 def init_db():
     conn = get_db()
+
     try:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS transactions (
                 id TEXT PRIMARY KEY,
-                amount REAL NOT NULL,
+                amount DOUBLE PRECISION NOT NULL,
                 type TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
@@ -36,6 +52,13 @@ def init_db():
         conn.commit()
     finally:
         conn.close()
+
+
+def execute_query(conn, query, params=None):
+    if app.config.get("DATABASE_URL"):
+        query = query.replace("?", "%s")
+
+    return conn.execute(query, params or ())
 
 
 @app.route("/", methods=["GET"])
@@ -48,17 +71,32 @@ def home():
 
 @app.route("/health", methods=["GET"])
 def health():
-    return jsonify({
-        "status": "UP",
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    }), 200
+    try:
+        conn = get_db()
+        conn.close()
+
+        return jsonify({
+            "status": "UP",
+            "database": "connected",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }), 200
+
+    except Exception:
+        app.logger.exception("Database health check failed")
+
+        return jsonify({
+            "status": "DOWN",
+            "database": "disconnected"
+        }), 503
 
 
 @app.route("/transactions", methods=["GET"])
 def get_transactions():
     conn = get_db()
+
     try:
-        rows = conn.execute(
+        rows = execute_query(
+            conn,
             "SELECT * FROM transactions ORDER BY created_at"
         ).fetchall()
 
@@ -68,6 +106,7 @@ def get_transactions():
             "count": len(transactions),
             "transactions": transactions
         }), 200
+
     finally:
         conn.close()
 
@@ -106,8 +145,10 @@ def create_transaction():
     }
 
     conn = get_db()
+
     try:
-        conn.execute(
+        execute_query(
+            conn,
             """
             INSERT INTO transactions (id, amount, type, created_at)
             VALUES (?, ?, ?, ?)
@@ -119,7 +160,9 @@ def create_transaction():
                 transaction["created_at"]
             )
         )
+
         conn.commit()
+
     finally:
         conn.close()
 
@@ -129,7 +172,7 @@ def create_transaction():
     }), 201
 
 
-# Initialize the database when the application starts.
+# Initialize the selected database when the application starts.
 init_db()
 
 
