@@ -1,0 +1,83 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: banking-api-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: banking-api.rules
+      interval: 30s
+      rules:
+
+        # 1. Banking API unavailable
+        - alert: BankingAPIUnavailable
+          expr: |
+            absent(up{namespace="default",service="banking-api-service"})
+            or
+            up{namespace="default",service="banking-api-service"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            team: devops
+          annotations:
+            summary: "Banking API is unavailable"
+            description: "Prometheus cannot scrape the Banking API metrics endpoint for at least 2 minutes."
+
+        # 2. Banking API HTTP 5xx error rate
+        - alert: BankingAPIHighErrorRate
+          expr: |
+            (
+              sum(rate(banking_api_http_requests_total{status=~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(banking_api_http_requests_total[5m])), 0.001)
+            ) > 0.05
+            and
+            sum(rate(banking_api_http_requests_total[5m])) > 0.1
+          for: 5m
+          labels:
+            severity: warning
+            team: devops
+          annotations:
+            summary: "Banking API HTTP 5xx error rate is high"
+            description: "More than 5% of API requests are returning HTTP 5xx errors."
+
+        # 3. Banking API high response latency
+        - alert: BankingAPIHighLatency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(banking_api_http_request_duration_seconds_bucket[5m])
+              )
+            ) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+            team: devops
+          annotations:
+            summary: "Banking API response latency is high"
+            description: "The 95th percentile API response time is above 500 milliseconds."
+
+        # 4. PostgreSQL unavailable
+        - alert: PostgreSQLUnavailable
+          expr: |
+            absent(kube_pod_status_ready{
+              namespace="default",
+              pod="banking-postgres-0",
+              condition="true"
+            })
+            or
+            kube_pod_status_ready{
+              namespace="default",
+              pod="banking-postgres-0",
+              condition="true"
+            } == 0
+          for: 2m
+          labels:
+            severity: critical
+            team: devops
+          annotations:
+            summary: "Banking PostgreSQL is unavailable"
+            description: "The PostgreSQL pod is missing or not Ready for at least 2 minutes."
