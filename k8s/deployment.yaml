@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: banking-api
-          image: naveenm748/enterprise-banking-api:build-9
+          image: naveenm748/enterprise-banking-api:build-10
           imagePullPolicy: IfNotPresent
 
           ports:
@@ -47,6 +47,27 @@ spec:
                 secretKeyRef:
                   name: banking-api-secret
                   key: APP_API_KEY
+
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: banking-postgres-secret
+                  key: POSTGRES_USER
+
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-postgres-secret
+                  key: POSTGRES_PASSWORD
+
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: banking-postgres-secret
+                  key: POSTGRES_DB
+
+            - name: DATABASE_URL
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@banking-postgres:5432/$(POSTGRES_DB)"
 
           volumeMounts:
             - name: banking-data
