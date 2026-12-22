@@ -28,3 +28,6 @@ k8s/restore-pod.yaml
 
 # Local PostgreSQL test environment
 .venv-postgres/
+
+# Local Prometheus metrics testing
+.venv-metrics/

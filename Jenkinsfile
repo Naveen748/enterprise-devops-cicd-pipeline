@@ -62,19 +62,37 @@ pipeline {
                       --network container:jenkins \
                       "$IMAGE_TAG"
 
+                    HEALTH_OK=0
+
                     for i in $(seq 1 15); do
                         if curl --fail --silent \
                           http://127.0.0.1:5000/health; then
 
+                            echo
                             echo "Application health check successful"
-                            exit 0
+                            HEALTH_OK=1
+                            break
                         fi
 
                         sleep 2
                     done
 
-                    echo "Application health check failed"
-                    exit 1
+                    if [ "$HEALTH_OK" -ne 1 ]; then
+                        echo "Application health check failed"
+                        exit 1
+                    fi
+
+                    METRICS_OUTPUT="$(curl --fail --silent \
+                      http://127.0.0.1:5000/metrics)"
+
+                    if ! printf '%s\n' "$METRICS_OUTPUT" | \
+                      grep -q 'banking_api_http_requests_total'; then
+                        echo "Prometheus metrics check failed"
+                        exit 1
+                    fi
+
+                    echo "Prometheus metrics check successful"
+                    echo "All smoke tests passed"
                 '''
             }
         }

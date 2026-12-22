@@ -1,12 +1,23 @@
 import os
 import sqlite3
+import time
 import uuid
 
 from datetime import datetime, timezone
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, g, Response
 
 import psycopg
 from psycopg.rows import dict_row
+
+from prometheus_client import (
+    Counter,
+    Gauge,
+    Histogram,
+    CollectorRegistry,
+    CONTENT_TYPE_LATEST,
+    generate_latest,
+)
+from prometheus_client.multiprocess import MultiProcessCollector
 
 
 app = Flask(__name__)
@@ -16,6 +27,88 @@ app.config["DATABASE_PATH"] = os.getenv(
 )
 
 app.config["DATABASE_URL"] = os.getenv("DATABASE_URL")
+
+
+# Prometheus application metrics.
+HTTP_REQUESTS = Counter(
+    "banking_api_http_requests_total",
+    "Total HTTP requests received by the Banking API",
+    ["method", "endpoint", "status"]
+)
+
+HTTP_REQUEST_DURATION = Histogram(
+    "banking_api_http_request_duration_seconds",
+    "HTTP request processing duration in seconds",
+    ["method", "endpoint"]
+)
+
+HTTP_REQUESTS_IN_PROGRESS = Gauge(
+    "banking_api_http_requests_in_progress",
+    "Number of HTTP requests currently being processed",
+    ["method", "endpoint"],
+    multiprocess_mode="livesum"
+)
+
+
+@app.before_request
+def start_request_metrics():
+    if request.endpoint == "metrics":
+        return
+
+    g.prometheus_start_time = time.perf_counter()
+
+    HTTP_REQUESTS_IN_PROGRESS.labels(
+        method=request.method,
+        endpoint=request.endpoint or "unmatched"
+    ).inc()
+
+
+@app.after_request
+def record_request_metrics(response):
+    if request.endpoint == "metrics":
+        return response
+
+    start_time = getattr(g, "prometheus_start_time", None)
+
+    if start_time is not None:
+        endpoint = request.endpoint or "unmatched"
+        method = request.method
+
+        HTTP_REQUESTS.labels(
+            method=method,
+            endpoint=endpoint,
+            status=str(response.status_code)
+        ).inc()
+
+        HTTP_REQUEST_DURATION.labels(
+            method=method,
+            endpoint=endpoint
+        ).observe(time.perf_counter() - start_time)
+
+        HTTP_REQUESTS_IN_PROGRESS.labels(
+            method=method,
+            endpoint=endpoint
+        ).dec()
+
+    return response
+
+
+@app.route("/metrics", methods=["GET"])
+def metrics():
+    multiprocess_dir = os.getenv("PROMETHEUS_MULTIPROC_DIR")
+
+    if multiprocess_dir:
+        registry = CollectorRegistry()
+        MultiProcessCollector(registry)
+
+        output = generate_latest(registry)
+    else:
+        output = generate_latest()
+
+    return Response(
+        output,
+        content_type=CONTENT_TYPE_LATEST
+    )
 
 
 def get_db():

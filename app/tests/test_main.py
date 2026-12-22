@@ -62,3 +62,22 @@ def test_transaction_persistence(client):
     assert get_response.status_code == 200
     assert get_response.json["count"] == 1
     assert get_response.json["transactions"][0]["amount"] == 5000
+
+
+def test_metrics_endpoint(client):
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert "banking_api_http_requests_total" in response.text
+    assert "banking_api_http_request_duration_seconds" in response.text
+    assert "banking_api_http_requests_in_progress" in response.text
+
+
+def test_metrics_records_http_requests(client):
+    client.get("/")
+
+    response = client.get("/metrics")
+    metrics_output = response.get_data(as_text=True)
+
+    assert 'endpoint="home"' in metrics_output
+    assert 'status="200"' in metrics_output
